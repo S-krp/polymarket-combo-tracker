@@ -1,7 +1,7 @@
 "use client";
 
 import { Link2, Plus, Trash2 } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { payoutForCost, type PayoutField } from "@/lib/payout";
 import type { Combo, ImportPreview, Leg, Market, Transfer } from "@/lib/tracker";
 
@@ -90,21 +90,52 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
   const [multiplier, setMultiplier] = useState<number>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const pendingImport = useRef<AbortController>(null);
   const priceProduct = legs.reduce((product, leg) => product * (leg.buyPrice ?? 0), 1);
   const estimatedPayout = priceProduct > 0 && Number(cost) > 0 ? Number((Number(cost) / priceProduct).toFixed(2)) : undefined;
+
+  function clearPreview() {
+    if (!source) return;
+    setSource(undefined);
+    setLegs([newLeg(), newLeg()]);
+    setCost("");
+    setPayout({ value: "" });
+    setMultiplier(undefined);
+  }
+
+  function changeLink(value: string) {
+    pendingImport.current?.abort();
+    pendingImport.current = null;
+    setBusy(false);
+    setError("");
+    clearPreview();
+    setLink(value);
+  }
+
   async function load(event: FormEvent) {
     event.preventDefault();
+    pendingImport.current?.abort();
+    const controller = new AbortController();
+    pendingImport.current = controller;
+    clearPreview();
     setError("");
     setBusy(true);
     try {
-      const result = await request<ImportPreview>("/api/combo", { link });
+      const result = await request<ImportPreview>("/api/combo", { link }, controller.signal);
+      if (controller.signal.aborted) return;
       setLegs(result.legs.map((leg) => ({ ...leg, id: crypto.randomUUID() })));
       setSource(link.trim());
       setCost(result.cost?.toFixed(2) ?? "");
       setPayout({ value: result.payout?.toFixed(2) ?? "" });
       setMultiplier(result.multiplier);
-    } catch (err) { setError(err instanceof Error ? err.message : "Import failed."); }
-    finally { setBusy(false); }
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Import failed.");
+    } finally {
+      if (!controller.signal.aborted) {
+        pendingImport.current = null;
+        setBusy(false);
+      }
+    }
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -131,7 +162,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
       <button type="button" aria-pressed={mode === "manual"} onClick={() => { setMode("manual"); setError(""); }}>Manual entry</button>
     </div>
     {mode === "link" && <form onSubmit={load} className="form-stack">
-      <Field label="Polymarket combo share link"><input type="url" required value={link} maxLength={20_000} placeholder="https://polymarket.com/…" onChange={(e) => setLink(e.target.value)} /></Field>
+      <Field label="Polymarket combo share link"><input type="url" required value={link} maxLength={20_000} placeholder="https://polymarket.com/…" onChange={(e) => changeLink(e.target.value)} /></Field>
       <button className="button secondary" disabled={busy}>{busy ? "Reading public data…" : "Load legs"}</button>
     </form>}
     {error && <p role="alert" className="error">{error}</p>}
