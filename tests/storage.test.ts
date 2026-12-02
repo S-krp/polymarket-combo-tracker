@@ -54,3 +54,31 @@ test("a quota failure preserves the unsaved combo through a no-op quote poll and
   assert.deepEqual(session.snapshot().ledger.combos, [combo]);
   assert.deepEqual(saved.combos, []);
 });
+
+test("a write after quota recovery saves pending changes and merges with the latest ledger", () => {
+  let saved: Ledger = { combos: [], transfers: [] };
+  let full = true;
+  const storage = {
+    load: () => saved,
+    update(change: (ledger: Ledger) => Ledger) {
+      const next = change(saved);
+      if (full && next !== saved) throw new DOMException("Storage full", "QuotaExceededError");
+      saved = next;
+      return saved;
+    },
+    subscribe: () => () => {},
+  };
+  const session = createLedgerSession(storage);
+  const entry: Transfer = { id: "pending", kind: "deposit", amount: 10, at: "2026-10-01", method: "Bank" };
+  const add = (id: string) => (ledger: Ledger) => ({ ...ledger, transfers: [...ledger.transfers, { ...entry, id }] });
+  assert.match(session.update(add("pending")).warning, /won't be saved/);
+  assert.match(session.update(add("still-pending")).warning, /won't be saved/);
+  assert.deepEqual(saved.transfers, []);
+
+  full = false;
+  storage.update(add("other-tab"));
+  assert.equal(session.update(add("after-recovery")).warning, "");
+  session.update(add("normal-write"));
+  assert.deepEqual(createLedgerSession(storage).snapshot().ledger.transfers.map(({ id }) => id),
+    ["other-tab", "pending", "still-pending", "after-recovery", "normal-write"]);
+});

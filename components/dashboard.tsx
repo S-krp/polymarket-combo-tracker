@@ -166,11 +166,14 @@ function DashboardContent() {
     return <ComboCard key={combo.id} combo={combo}
       saveSale={(sale) => changeCombo(combo.id, (combo) => recordCashOut(combo, sale))
         .combos.some((item) => item.id === combo.id && item.sales.some(({ id }) => id === sale.id))}
-      setStatus={(leg, status) => changeCombo(combo.id, (combo) => ({
-        ...combo, legs: combo.legs.map((item) => item.id === leg.id && !item.market ? {
-          ...item, quote: { status, probability: status === "won" ? 1 : status === "lost" ? 0 : null, checkedAt: new Date().toISOString() },
-        } : item),
-      }))} />;
+      setStatus={(leg, status) => {
+        const checkedAt = new Date().toISOString();
+        changeCombo(combo.id, (combo) => ({
+          ...combo, legs: combo.legs.map((item) => item.id === leg.id && !item.market ? {
+            ...item, quote: { status, probability: status === "won" ? 1 : status === "lost" ? 0 : null, checkedAt },
+          } : item),
+        }));
+      }} />;
   }
 
   return <>
