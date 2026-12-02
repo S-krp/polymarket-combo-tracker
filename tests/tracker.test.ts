@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeGlobalShare, importCombo, readUsSharePage } from "../lib/combo-data";
 import { marketRefs, polymarketLink } from "../lib/links";
-import { getMarket, normalizeMarket } from "../lib/market-data";
+import { getMarket, lookupMarkets, normalizeMarket } from "../lib/market-data";
 import { ledgerTotals, refreshInterval, summarize, type Combo, type LegStatus, type Quote } from "../lib/tracker";
 
 const at = "2025-11-02T18:00:00.000Z";
@@ -138,4 +138,19 @@ test("manual lookup only considers the three most specific slugs", () => {
   const extraSegments = Array.from({ length: 100 }, (_, i) => "missing-" + i).join("/");
   const refs = marketRefs("https://polymarket.com/sports/" + extraSegments + "/football/nfl/game");
   assert.deepEqual(refs.map(({ slug }) => slug), ["game", "nfl", "football"]);
+});
+
+test("an international event link includes spreads and totals even when its main market shares the slug", async (t) => {
+  const event = "nfl-lac-ten-2025-11-02";
+  const markets = [event, event + "-spread-away-8pt5", event + "-total-43pt5"].map((slug) => ({
+    slug, question: slug, outcomes: ["Yes", "No"], outcomePrices: [0.4, 0.6],
+  }));
+  t.mock.method(globalThis, "fetch", async (input: string | URL) => {
+    const pathname = new URL(input).pathname;
+    if (pathname === "/events/slug/" + event) return Response.json({ slug: event, markets });
+    if (pathname === "/markets/slug/" + event) return Response.json(markets[0]);
+    return new Response(null, { status: 404 });
+  });
+  assert.deepEqual((await lookupMarkets("https://polymarket.com/event/" + event)).map(({ slug }) => slug), markets.map(({ slug }) => slug));
+  assert.deepEqual((await lookupMarkets("https://polymarket.com/market/" + event)).map(({ slug }) => slug), [event]);
 });

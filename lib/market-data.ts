@@ -1,4 +1,4 @@
-import { marketSlug, marketRefs } from "./links";
+import { marketSlug, marketRefs, polymarketLink } from "./links";
 import type { Market, MarketRef, Quote } from "./tracker";
 
 const gamma = "https://gamma-api.polymarket.com";
@@ -105,20 +105,29 @@ export async function getMarket(ref: MarketRef): Promise<Market | null> {
   return normalizeMarket({ ...ref, eventSlug }, raw, eventData, object(settlement).settlement);
 }
 
+async function lookupEventMarkets(ref: MarketRef): Promise<Market[]> {
+  const slug = encodeURIComponent(ref.slug);
+  const data = await publicData(ref.venue === "us" ? gateway + "/v1/events/slug/" + slug : gamma + "/events/slug/" + slug);
+  const event = object(ref.venue === "us" ? object(data).event : data);
+  return array(event.markets).slice(0, 100).flatMap((raw) => {
+    const slug = object(raw).slug;
+    const market = marketSlug(slug) ? normalizeMarket({ ...ref, slug, eventSlug: text(event.slug) }, raw, event) : null;
+    return market ? [market] : [];
+  });
+}
+
 export async function lookupMarkets(value: string): Promise<Market[]> {
-  const refs = marketRefs(value);
-  for (const ref of refs) {
+  const { venue, path } = polymarketLink(value);
+  const eventFirst = venue === "global" && path[0] !== "market" && path[0] !== "markets";
+  for (const ref of marketRefs(value)) {
+    const found = eventFirst ? await lookupEventMarkets(ref) : [];
+    if (found.length) return found;
     const market = await getMarket(ref);
     if (market) return [market];
-    const slug = encodeURIComponent(ref.slug);
-    const data = await publicData(ref.venue === "us" ? gateway + "/v1/events/slug/" + slug : gamma + "/events/slug/" + slug);
-    const event = object(ref.venue === "us" ? object(data).event : data);
-    const found = array(event.markets).slice(0, 100).flatMap((raw) => {
-      const slug = object(raw).slug;
-      const market = marketSlug(slug) ? normalizeMarket({ ...ref, slug, eventSlug: text(event.slug) }, raw, event) : null;
-      return market ? [market] : [];
-    });
-    if (found.length) return found;
+    if (!eventFirst) {
+      const fallback = await lookupEventMarkets(ref);
+      if (fallback.length) return fallback;
+    }
   }
   return [];
 }
