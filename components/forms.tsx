@@ -182,7 +182,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
         onChange={(next) => setLegs((items) => items.map((item) => item.id === next.id ? next : item))}
         remove={legs.length > 2 ? () => setLegs((items) => items.filter((item) => item.id !== leg.id)) : undefined} />)}
       <div className="actions">
-        <button type="button" className="button secondary" disabled={legs.length >= 20} onClick={() => setLegs([...legs, newLeg()])}><Plus size={16} /> Add leg</button>
+        <button type="button" className="button secondary" disabled={legs.length >= 30} onClick={() => setLegs([...legs, newLeg()])}><Plus size={16} /> Add leg</button>
         <button className="button primary">Save combo</button>
       </div>
     </form>}
