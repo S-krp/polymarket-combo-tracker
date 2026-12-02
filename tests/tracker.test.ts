@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeGlobalShare, readUsSharePage } from "../lib/combo-data";
+import { decodeGlobalShare, importCombo, readUsSharePage } from "../lib/combo-data";
 import { marketRefs, polymarketLink } from "../lib/links";
 import { normalizeMarket } from "../lib/market-data";
 import { ledgerTotals, refreshInterval, summarize, type Combo, type LegStatus, type Quote } from "../lib/tracker";
@@ -70,6 +70,30 @@ test("share payload identifies original leg market IDs and outcome indexes", () 
   const encoded = Buffer.from(JSON.stringify(raw)).toString("base64url");
   assert.deepEqual(decodeGlobalShare(encoded), { cost: 5, payout: 12.5, multiplier: 2.5, legs: [{ id: "650210", index: 0 }, { id: "650226", index: 1 }] });
   assert.throws(() => decodeGlobalShare(Buffer.from(JSON.stringify({ legs: [{ m: "not-an-id" }] })).toString("base64url")));
+});
+
+test("international Copy Link and rebuild URLs import the same combo, not single-position shares", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (input: string | URL) => {
+    const url = new URL(input);
+    const market = (id: string) => ({ id, slug: "market-" + id, question: "Market " + id, outcomes: ["Yes", "No"], outcomePrices: [0.4, 0.6] });
+    if (url.hostname === "api.defi.polymarket.com") {
+      assert.deepEqual(url.searchParams.getAll("id"), ["101", "102"]);
+      return Response.json({ markets: ["101", "102"].map(market) });
+    }
+    assert.equal(url.hostname, "gamma-api.polymarket.com");
+    return Response.json(market(url.pathname.split("-").at(-1)!));
+  });
+  const payload = Buffer.from(JSON.stringify({ proxyWallet: "fixture", st: "h", pickCount: 2, betAmount: "5", toWin: "20", legs: [{ m: "101", sd: "y" }, { m: "102", sd: "n" }] })).toString("base64url");
+  const copied = await importCombo("https://polymarket.com/share/" + payload);
+  const rebuilt = await importCombo("https://polymarket.com/?sharedCombo=" + payload);
+  for (const preview of [copied, rebuilt]) {
+    assert.deepEqual(preview.legs.map(({ pick, market }) => [pick, market?.slug]), [["Yes", "market-101"], ["No", "market-102"]]);
+    assert.equal(preview.multiplier, 4);
+  }
+  const single = Buffer.from(JSON.stringify({ proxyWallet: "fixture", marketSlug: "market-101", outcome: "Yes", betAmount: "5", toWin: "10" })).toString("base64url");
+  const count = fetch.mock.callCount();
+  await assert.rejects(importCombo("https://polymarket.com/share/" + single), /Expected 2–20 legs/);
+  assert.equal(fetch.mock.callCount(), count);
 });
 
 test("US share page reads the instrument from Next.js Flight props", () => {

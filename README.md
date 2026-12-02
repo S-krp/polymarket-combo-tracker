@@ -26,6 +26,6 @@ Estimated cash-out is remaining potential payout multiplied by the product of un
 
 ## Public data and storage
 
-- International share links: the site’s `sharedCombo` URL parameter identifies market IDs and sides. The server reads the same public market endpoint as its web app (`api.defi.polymarket.com/v1/markets`), with Gamma ID lookups for markets no longer returned there. Gamma market details include prices, settlement and sports event state.
+- International share links: Polymarket’s Copy Link uses `polymarket.com/share/<payload>`. The site also accepts the payload as a `sharedCombo` query parameter when rebuilding a combo. The server reads market IDs and outcomes from either form and queries the same public market endpoint as the web app (`api.defi.polymarket.com/v1/markets`), with Gamma ID lookups for markets no longer returned there. Gamma market details include prices, settlement and sports event state.
 - US share links: the public `/combos/<token>` page identifies the instrument. The server reads Polymarket US Gateway’s public `/v1/combos/<instrument>/details`, then the market, event, and settlement GET endpoints. Direct instrument combo links are also accepted. Unsupported or unavailable shares can still be entered manually.
 - Browser data lives behind the `TrackerStorage` interface. It is not uploaded, synced, or backed up. Clearing site storage removes the ledger.

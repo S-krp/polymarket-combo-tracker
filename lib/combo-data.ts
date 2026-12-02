@@ -113,7 +113,7 @@ async function importUs(path: string[]): Promise<ImportPreview> {
 export async function importCombo(value: string): Promise<ImportPreview> {
   const { venue, path, url } = polymarketLink(value);
   if (venue === "us") return importUs(path);
-  const shared = url.searchParams.get("sharedCombo");
-  if (!shared) throw new Error("This international link does not contain the sharedCombo payload. Copy the combo share link, not the market page URL.");
+  const shared = path.length === 2 && path[0] === "share" ? path[1] : url.searchParams.get("sharedCombo");
+  if (!shared) throw new Error("Copy the Polymarket combo share link, not the market page URL.");
   return importGlobal(shared);
 }
