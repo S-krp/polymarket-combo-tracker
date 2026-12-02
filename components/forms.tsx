@@ -155,6 +155,13 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
     });
   }
 
+  const imported = mode === "link" && Boolean(source);
+  const comboName = <Field label="Combo name (optional)"><input name="title" maxLength={120} placeholder="e.g. Sunday slate" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>;
+  const legEditors = legs.map((leg, index) => <LegEditor key={leg.id} leg={leg} index={index}
+    onChange={(next) => setLegs((items) => items.map((item) => item.id === next.id ? next : item))}
+    remove={legs.length > 2 ? () => setLegs((items) => items.filter((item) => item.id !== leg.id)) : undefined} />);
+  const addLeg = <button type="button" className="button secondary" disabled={legs.length >= 30} onClick={() => setLegs([...legs, newLeg()])}><Plus size={16} /> Add leg</button>;
+
   return <section className="panel editing" aria-label="Add combo">
     <div className="section-heading"><h2>Add a combo</h2><button className="text-button" type="button" onClick={close}>Cancel</button></div>
     <div className="segmented" aria-label="Add mode">
@@ -167,8 +174,9 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
     </form>}
     {error && <p role="alert" className="error">{error}</p>}
     {(source || mode === "manual") && <form onSubmit={submit} className="form-stack">
-      {source && <p className="muted">Review the imported picks and enter your own stake and purchase prices. Shared positions may show someone else’s cost and payout.</p>}
-      <Field label="Combo name (optional)"><input name="title" maxLength={120} placeholder="e.g. Sunday slate" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+      {imported ? <p className="muted">{legs.length} legs imported. {multiplier
+        ? "Only Cost is needed. Full payout is calculated from the shared multiplier."
+        : "Enter Cost and Full payout."}</p> : comboName}
       <div className="form-grid">
         <Field label="Cost ($)"><input type="number" min="0.01" step="0.01" inputMode="decimal" required value={cost} onChange={(e) => {
           const value = e.target.value;
@@ -178,11 +186,16 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
         <Field label="Full payout ($)"><input type="number" min="0.01" step="0.01" inputMode="decimal" required={!estimatedPayout} placeholder={estimatedPayout?.toFixed(2)} value={payout} onChange={(e) => setPayout({ value: e.target.value, manual: true })} /></Field>
       </div>
       {estimatedPayout && !payout && <p className="muted">Estimated from buy prices; enter the actual payout if known.</p>}
-      {legs.map((leg, index) => <LegEditor key={leg.id} leg={leg} index={index}
-        onChange={(next) => setLegs((items) => items.map((item) => item.id === next.id ? next : item))}
-        remove={legs.length > 2 ? () => setLegs((items) => items.filter((item) => item.id !== leg.id)) : undefined} />)}
+      {imported ? <details key={source}>
+        <summary className="text-button">Add buy prices (optional)</summary>
+        <div className="form-stack">
+          {comboName}
+          {legEditors}
+          {addLeg}
+        </div>
+      </details> : legEditors}
       <div className="actions">
-        <button type="button" className="button secondary" disabled={legs.length >= 30} onClick={() => setLegs([...legs, newLeg()])}><Plus size={16} /> Add leg</button>
+        {!imported && addLeg}
         <button className="button primary">Save combo</button>
       </div>
     </form>}
