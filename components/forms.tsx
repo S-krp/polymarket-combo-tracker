@@ -161,7 +161,7 @@ function dateTime() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-export function SaleForm({ save }: { save: (amount: number, share: number, at: string) => void }) {
+export function SaleForm({ historical, save }: { historical: boolean; save: (amount: number, share: number, at: string) => void }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -174,10 +174,11 @@ export function SaleForm({ save }: { save: (amount: number, share: number, at: s
     }
   }
   return <form onSubmit={submit} className="form-stack inset-form">
+    {historical && <p className="muted">Enter a cash-out that took place before the combo closed.</p>}
     <div className="form-grid">
       <Field label="Amount received ($)"><input type="number" name="amount" min="0.01" step="0.01" inputMode="decimal" required /></Field>
       <Field label="% of remaining position sold"><input type="number" name="share" min="0.01" max="100" step="0.01" inputMode="decimal" required /></Field>
-      <Field label="Cash-out time"><input type="datetime-local" name="at" defaultValue={dateTime()} required /></Field>
+      <Field label="Cash-out time"><input type="datetime-local" name="at" defaultValue={historical ? undefined : dateTime()} required /></Field>
     </div>
     <button className="button secondary">Record cash-out</button>
   </form>;

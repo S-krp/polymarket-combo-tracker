@@ -3,7 +3,7 @@ import test from "node:test";
 import { decodeGlobalShare, importCombo, readUsSharePage } from "../lib/combo-data";
 import { marketRefs, polymarketLink } from "../lib/links";
 import { getMarket, lookupMarkets, normalizeMarket } from "../lib/market-data";
-import { ledgerTotals, refreshInterval, summarize, type Combo, type LegStatus, type Quote } from "../lib/tracker";
+import { ledgerTotals, recordCashOut, refreshInterval, summarize, type Combo, type LegStatus, type Quote } from "../lib/tracker";
 
 const at = "2025-11-02T18:00:00.000Z";
 const quote = (status: LegStatus, probability: number | null): Quote => ({ status, probability, checkedAt: at, settlesAt: at });
@@ -15,6 +15,17 @@ const combo: Combo = {
   ],
   sales: [],
 };
+
+test("a pre-settlement cash-out can reduce the already settled payout", () => {
+  const won = { ...combo, legs: combo.legs.map((leg) => ({ ...leg, quote: quote("won", 1) })) };
+  const sale = { id: "late-entry", share: .5, amount: 8, at: "2025-11-02T17:00:00.000Z" };
+  assert.equal(summarize(won).payout, 50);
+  const updated = recordCashOut(won, sale);
+  assert.equal(summarize(updated).payout, 25);
+  assert.equal(summarize(updated).profit, 23);
+  const closed = recordCashOut(updated, { ...sale, share: 1 });
+  assert.equal(recordCashOut(closed, sale), closed);
+});
 
 test("card uses live prices, compounds partial exposure, and separates sale P&L", () => {
   assert.equal(refreshInterval([combo]), 45_000);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { localTrackerStorage } from "@/lib/storage";
 import {
-  emptyLedger, ledgerTotals, legStatus, refreshInterval, summarize,
+  emptyLedger, ledgerTotals, legStatus, recordCashOut, refreshInterval, summarize,
   type CashOut, type Combo, type ComboStatus, type Ledger, type Leg, type LegStatus, type Market, type MarketRef,
 } from "@/lib/tracker";
 import { AddCombo, request, SaleForm, TransferForm } from "./forms";
@@ -71,8 +71,8 @@ function ComboCard({ combo, saveSale, setStatus }: {
       {combo.sales.length > 0 && <ul className="entries sale-entries">{[...combo.sales].sort((a, b) => b.at.localeCompare(a.at)).map((entry) =>
         <li key={entry.id}><span>Sold {percent(entry.share)} of remainder <small>{stamp.format(new Date(entry.at))}</small></span><strong className="up">{signed(entry.amount)}</strong></li>
       )}</ul>}
-      {result.status === "alive" && (sale
-        ? <><SaleForm save={(amount, share, at) => { saveSale({ id: crypto.randomUUID(), amount, share, at }); setSale(false); }} /><button type="button" className="text-button" onClick={() => setSale(false)}>Cancel cash-out</button></>
+      {result.remaining > 0 && (sale
+        ? <><SaleForm historical={result.status !== "alive"} save={(amount, share, at) => { saveSale({ id: crypto.randomUUID(), amount, share, at }); setSale(false); }} /><button type="button" className="text-button" onClick={() => setSale(false)}>Cancel cash-out</button></>
         : <button className="button secondary" type="button" onClick={() => setSale(true)}>Log cash-out</button>)}
     </div>
   </article>;
@@ -167,7 +167,7 @@ function DashboardContent() {
 
   function renderCombo(combo: Combo) {
     return <ComboCard key={combo.id} combo={combo}
-      saveSale={(sale) => changeCombo(combo.id, (combo) => summarize(combo).status === "alive" ? { ...combo, sales: [...combo.sales, sale] } : combo)}
+      saveSale={(sale) => changeCombo(combo.id, (combo) => recordCashOut(combo, sale))}
       setStatus={(leg, status) => changeCombo(combo.id, (combo) => ({
         ...combo, legs: combo.legs.map((item) => item.id === leg.id && !item.market ? {
           ...item, quote: { status, probability: status === "won" ? 1 : status === "lost" ? 0 : null, checkedAt: new Date().toISOString() },

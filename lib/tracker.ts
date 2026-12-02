@@ -40,6 +40,10 @@ export function legStatus(leg: Leg): LegStatus {
   return leg.quote?.status ?? "pending";
 }
 
+export function recordCashOut(combo: Combo, sale: CashOut): Combo {
+  return summarize(combo).remaining > 0 ? { ...combo, sales: [...combo.sales, sale] } : combo;
+}
+
 export function summarize(combo: Combo) {
   const remaining = combo.sales.reduce((share, sale) => share * (1 - sale.share), 1);
   const proceeds = combo.sales.reduce((total, sale) => total + sale.amount, 0);
