@@ -33,6 +33,24 @@ test("a pre-settlement cash-out can reduce the already settled payout", () => {
   assert.equal(recordCashOut(closed, sale), closed);
 });
 
+test("settled winners reject cash-outs after the last leg closed, not after the scheduled end", () => {
+  const legs = ["22:57:57", "23:10:55"].map((closedTime, i) => {
+    const market = normalizeMarket({ venue: "global", slug: "leg-" + i }, {
+      question: "Test leg", outcomes: ["Yes"], outcomePrices: [1], closed: true, automaticallyResolved: true,
+      endDate: "2025-11-02T18:00:00Z", closedTime: `2025-11-02 ${closedTime}+00`,
+    });
+    assert.ok(market);
+    return { ...combo.legs[i], quote: market.outcomes[0].quote };
+  });
+  const won = { ...combo, legs };
+  const sale = { id: "historical", share: .5, amount: 8, at: "2025-11-02T23:05:00Z" };
+  assert.equal(summarize(recordCashOut(won, sale)).payout, 25);
+  assert.equal(recordCashOut(won, { ...sale, at: "2025-11-02T23:11:00Z" }), won);
+  const manualQuote: Quote = { status: "won", probability: 1, checkedAt: at };
+  const manual = { ...won, legs: combo.legs.map((leg) => ({ ...leg, quote: manualQuote })) };
+  assert.equal(recordCashOut(manual, sale), manual);
+});
+
 test("card uses live prices, compounds partial exposure, and separates sale P&L", () => {
   assert.equal(refreshInterval([combo]), 45_000);
   assert.equal(refreshInterval([]), 300_000);

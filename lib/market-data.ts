@@ -53,6 +53,7 @@ export function normalizeMarket(ref: MarketRef, raw: unknown, eventData?: unknow
   const score = text(event.score);
   const phase = event.ended === true ? "Final" : isLive ? [text(event.period), text(event.elapsed)].filter(Boolean).join(" · ") || "Live" : undefined;
   const settlesAt = time(event.endDate) ?? time(market.endDate) ?? time(market.gameStartTime);
+  const closedAt = resolved ? time(market.closedTime) : undefined;
   const settledLong = probability(settlement);
   if (!name || (!picks.length && !sides.length)) return null;
   const outcomes = (picks.length ? picks : sides.map((side) => side.description)).flatMap((value, i) => {
@@ -62,7 +63,7 @@ export function normalizeMarket(ref: MarketRef, raw: unknown, eventData?: unknow
     const settle = settledLong !== null && typeof side?.long === "boolean" ? (side.long ? settledLong : 1 - settledLong) : null;
     const price = settle ?? probability(prices[i]) ?? probability(side?.price);
     const status = resolved && price === 1 ? "won" : resolved && price === 0 ? "lost" : isLive && !resolved ? "live" : "pending";
-    const quote: Quote = { status, probability: price, score, phase, settlesAt, checkedAt: new Date().toISOString() };
+    const quote: Quote = { status, probability: price, score, phase, settlesAt, closedAt, checkedAt: new Date().toISOString() };
     return [{ pick, quote }];
   });
   return outcomes.length ? { ...ref, name, outcomes } : null;

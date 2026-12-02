@@ -163,7 +163,8 @@ function dateTime() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-export function SaleForm({ historical, save }: { historical: boolean; save: (amount: number, share: number, at: string) => void }) {
+export function SaleForm({ historical, save }: { historical: boolean; save: (amount: number, share: number, at: string) => boolean }) {
+  const [error, setError] = useState("");
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -171,12 +172,13 @@ export function SaleForm({ historical, save }: { historical: boolean; save: (amo
     const amount = Number(form.get("amount"));
     const share = Number(form.get("share")) / 100;
     if (Number.isFinite(amount) && amount > 0 && share > 0 && share <= 1 && Number.isFinite(at.getTime())) {
-      save(amount, share, at.toISOString());
-      event.currentTarget.reset();
+      if (save(amount, share, at.toISOString())) event.currentTarget.reset();
+      else setError("The cash-out must be no later than settlement, and the combo must have unsold exposure.");
     }
   }
   return <form onSubmit={submit} className="form-stack inset-form">
     {historical && <p className="muted">Enter a cash-out that took place before the combo closed.</p>}
+    {error && <p className="error" role="alert">{error}</p>}
     <div className="form-grid">
       <Field label="Amount received ($)"><input type="number" name="amount" min="0.01" step="0.01" inputMode="decimal" required /></Field>
       <Field label="% of remaining position sold"><input type="number" name="share" min="0.01" max="100" step="0.01" inputMode="decimal" required /></Field>

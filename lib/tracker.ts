@@ -8,6 +8,7 @@ export type Quote = {
   score?: string;
   phase?: string;
   settlesAt?: string;
+  closedAt?: string;
   checkedAt: string;
 };
 export type Market = MarketRef & { name: string; outcomes: { pick: string; quote: Quote }[] };
@@ -41,7 +42,17 @@ export function legStatus(leg: Leg): LegStatus {
 }
 
 export function recordCashOut(combo: Combo, sale: CashOut): Combo {
-  return summarize(combo).remaining > 0 ? { ...combo, sales: [...combo.sales, sale] } : combo;
+  const { remaining, status } = summarize(combo);
+  if (remaining <= 0) return combo;
+  if (status !== "alive") {
+    const closureTimes = combo.legs
+      .filter((leg) => legStatus(leg) === (status === "dead" ? "lost" : "won"))
+      .map(({ quote }) => Date.parse(quote?.closedAt ?? quote?.checkedAt ?? ""))
+      .filter(Number.isFinite);
+    const closedAt = status === "dead" ? Math.min(...closureTimes) : Math.max(...closureTimes);
+    if (Number.isFinite(closedAt) && Date.parse(sale.at) > closedAt) return combo;
+  }
+  return { ...combo, sales: [...combo.sales, sale] };
 }
 
 export function summarize(combo: Combo) {

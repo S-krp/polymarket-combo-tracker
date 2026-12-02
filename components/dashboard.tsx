@@ -29,7 +29,7 @@ function Status({ status }: { status: LegStatus | ComboStatus }) {
 
 function ComboCard({ combo, saveSale, setStatus }: {
   combo: Combo;
-  saveSale: (sale: CashOut) => void;
+  saveSale: (sale: CashOut) => boolean;
   setStatus: (leg: Leg, status: LegStatus) => void;
 }) {
   const result = summarize(combo);
@@ -72,7 +72,11 @@ function ComboCard({ combo, saveSale, setStatus }: {
         <li key={entry.id}><span>Sold {percent(entry.share)} of remainder <small>{stamp.format(new Date(entry.at))}</small></span><strong className="up">{signed(entry.amount)}</strong></li>
       )}</ul>}
       {result.remaining > 0 && (sale
-        ? <><SaleForm historical={result.status !== "alive"} save={(amount, share, at) => { saveSale({ id: crypto.randomUUID(), amount, share, at }); setSale(false); }} /><button type="button" className="text-button" onClick={() => setSale(false)}>Cancel cash-out</button></>
+        ? <><SaleForm historical={result.status !== "alive"} save={(amount, share, at) => {
+          if (!saveSale({ id: crypto.randomUUID(), amount, share, at })) return false;
+          setSale(false);
+          return true;
+        }} /><button type="button" className="text-button" onClick={() => setSale(false)}>Cancel cash-out</button></>
         : <button className="button secondary" type="button" onClick={() => setSale(true)}>Log cash-out</button>)}
     </div>
   </article>;
@@ -106,7 +110,9 @@ function DashboardContent() {
   const pollMs = refreshInterval(alive);
 
   const updateLedger = useCallback((change: (ledger: Ledger) => Ledger) => {
-    setLedgerState(session.update(change));
+    const state = session.update(change);
+    setLedgerState(state);
+    return state.ledger;
   }, [session]);
 
   useEffect(() => session.subscribe(setLedgerState), [session]);
@@ -148,12 +154,18 @@ function DashboardContent() {
   }, [refsJson, pollMs, refresh, updateLedger]);
 
   function changeCombo(id: string, change: (combo: Combo) => Combo) {
-    updateLedger((current) => ({ ...current, combos: current.combos.map((combo) => combo.id === id ? change(combo) : combo) }));
+    return updateLedger((current) => {
+      const previous = current.combos.find((combo) => combo.id === id);
+      if (!previous) return current;
+      const next = change(previous);
+      return next === previous ? current : { ...current, combos: current.combos.map((combo) => combo.id === id ? next : combo) };
+    });
   }
 
   function renderCombo(combo: Combo) {
     return <ComboCard key={combo.id} combo={combo}
-      saveSale={(sale) => changeCombo(combo.id, (combo) => recordCashOut(combo, sale))}
+      saveSale={(sale) => changeCombo(combo.id, (combo) => recordCashOut(combo, sale))
+        .combos.some((item) => item.id === combo.id && item.sales.some(({ id }) => id === sale.id))}
       setStatus={(leg, status) => changeCombo(combo.id, (combo) => ({
         ...combo, legs: combo.legs.map((item) => item.id === leg.id && !item.market ? {
           ...item, quote: { status, probability: status === "won" ? 1 : status === "lost" ? 0 : null, checkedAt: new Date().toISOString() },
