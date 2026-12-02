@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeGlobalShare, importCombo, readUsSharePage } from "../lib/combo-data";
 import { marketRefs, polymarketLink } from "../lib/links";
-import { normalizeMarket } from "../lib/market-data";
+import { getMarket, normalizeMarket } from "../lib/market-data";
 import { ledgerTotals, refreshInterval, summarize, type Combo, type LegStatus, type Quote } from "../lib/tracker";
 
 const at = "2025-11-02T18:00:00.000Z";
@@ -63,6 +63,31 @@ test("US authoritative settlement maps to long and short even when quotes disagr
   const raw = { question: "Los Angeles vs. Tennessee", status: "MARKET_STATUS_RESOLVED",
     marketSides: [{ description: "Chargers", long: true, price: ".7" }, { description: "Titans", long: false, price: ".3" }] };
   assert.deepEqual(normalizeMarket(ref, raw, {}, 1)?.outcomes.map((entry) => entry.quote.status), ["won", "lost"]);
+});
+
+test("US instruments without event references resolve modern and legacy sports event slugs", async (t) => {
+  const modern = "nba-bos-dal-2026-11-30";
+  const legacy = "aec-nfl-lac-ten-2025-11-02";
+  const requested: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL) => {
+    const pathname = new URL(input).pathname;
+    requested.push(pathname);
+    const slug = pathname.split("/").at(-1);
+    if (pathname.includes("/market/slug/")) {
+      return Response.json({ market: { slug, question: "Test game", outcomes: ["Home", "Away"], outcomePrices: [0.4, 0.6] } });
+    }
+    if (slug === modern || slug === legacy) return Response.json({ event: { slug, score: "12-8", live: true } });
+    return new Response(null, { status: 404 });
+  });
+  for (const [slug, eventSlug] of [[`aec-${modern}`, modern], [legacy, legacy]]) {
+    const result = await getMarket({ venue: "us", slug });
+    assert.equal(result?.eventSlug, eventSlug);
+    assert.equal(result?.outcomes[0].quote.score, "12-8");
+    assert.equal(result?.outcomes[0].quote.status, "live");
+  }
+  assert.deepEqual(requested.filter((path) => path.includes("/events/")), [
+    `/v1/events/slug/${modern}`, "/v1/events/slug/nfl-lac-ten-2025-11-02", `/v1/events/slug/${legacy}`,
+  ]);
 });
 
 test("share payload identifies original leg market IDs and outcome indexes", () => {

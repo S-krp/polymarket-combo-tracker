@@ -78,21 +78,31 @@ export async function getMarket(ref: MarketRef): Promise<Market | null> {
   if (!raw) return null;
   const market = object(raw);
   const inferred = ref.slug.match(/^([a-z]+-.+?-\d{4}-\d{2}-\d{2})(?:-|$)/)?.[1];
-  const eventSlug = ref.eventSlug ?? text(market.eventSlug) ?? inferred ?? ref.slug;
-  const [event, settlement] = await Promise.all([
-    marketSlug(eventSlug) ? publicData(gateway + "/v1/events/slug/" + encodeURIComponent(eventSlug)).catch(() => null) : null,
+  const unprefixed = inferred?.replace(/^[a-z]+-/, "");
+  const knownEvent = ref.eventSlug ?? text(market.eventSlug);
+  const candidates = knownEvent ? [knownEvent] : [unprefixed, inferred ?? ref.slug];
+  const [eventData, settlement] = await Promise.all([
+    (async () => {
+      for (const candidate of new Set(candidates)) {
+        if (!marketSlug(candidate)) continue;
+        const result = await publicData(gateway + "/v1/events/slug/" + encodeURIComponent(candidate)).catch(() => null);
+        const event = object(object(result).event);
+        if (event.slug === candidate) return event;
+      }
+      return {};
+    })(),
     market.status === "MARKET_STATUS_RESOLVED" ? publicData(gateway + "/v1/markets/" + slug + "/settlement").catch(() => null) : null,
   ]);
-  const eventData = object(object(event).event);
+  const eventSlug = text(eventData.slug) ?? knownEvent;
   // The two sites publish the same game ID; use it as the guard for missing US scores.
-  const globalSlug = eventSlug.replace(/^[a-z]+-/, "");
+  const globalSlug = eventSlug === inferred ? unprefixed : eventSlug;
   if (eventData.gameId && !text(eventData.score) && marketSlug(globalSlug)) {
     const globalEvent = object(await publicData(gamma + "/events/slug/" + encodeURIComponent(globalSlug)).catch(() => null));
     if (String(globalEvent.gameId) === String(eventData.gameId)) {
       for (const key of ["score", "live", "ended", "period", "elapsed"]) eventData[key] = globalEvent[key] ?? eventData[key];
     }
   }
-  return normalizeMarket(ref, raw, eventData, object(settlement).settlement);
+  return normalizeMarket({ ...ref, eventSlug }, raw, eventData, object(settlement).settlement);
 }
 
 export async function lookupMarkets(value: string): Promise<Market[]> {
@@ -105,7 +115,7 @@ export async function lookupMarkets(value: string): Promise<Market[]> {
     const event = object(ref.venue === "us" ? object(data).event : data);
     const found = array(event.markets).slice(0, 100).flatMap((raw) => {
       const slug = object(raw).slug;
-      const market = marketSlug(slug) ? normalizeMarket({ ...ref, slug }, raw, event) : null;
+      const market = marketSlug(slug) ? normalizeMarket({ ...ref, slug, eventSlug: text(event.slug) }, raw, event) : null;
       return market ? [market] : [];
     });
     if (found.length) return found;
