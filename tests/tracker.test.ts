@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { decodeGlobalShare, readUsSharePage } from "../lib/combo-data";
+import { marketRefs, polymarketLink } from "../lib/links";
+import { normalizeMarket } from "../lib/market-data";
+import { ledgerTotals, refreshInterval, summarize, type Combo, type LegStatus, type Quote } from "../lib/tracker";
+
+const at = "2025-11-02T18:00:00.000Z";
+const quote = (status: LegStatus, probability: number | null): Quote => ({ status, probability, checkedAt: at, settlesAt: at });
+const combo: Combo = {
+  id: "combo", title: "Sunday", cost: 10, payout: 50, multiplier: 5, at,
+  legs: [
+    { id: "1", name: "Game 1", pick: "Home", buyPrice: .5, market: { venue: "global", slug: "game-1" }, quote: quote("live", .6) },
+    { id: "2", name: "Game 2", pick: "Away", buyPrice: .4, quote: quote("pending", .5) },
+  ],
+  sales: [],
+};
+
+test("card uses live prices, compounds partial exposure, and separates sale P&L", () => {
+  assert.equal(refreshInterval([combo]), 45_000);
+  assert.equal(refreshInterval([]), 300_000);
+  assert.equal(summarize(combo).next, Date.parse(at));
+  const sold = { ...combo, sales: [{ id: "1", share: .5, amount: 8, at }, { id: "2", share: .2, amount: 3, at }] };
+  const result = summarize(sold);
+  assert.equal(result.remaining, .4);
+  assert.equal(result.cashOut, 6);
+  assert.equal(result.salePnL, 5);
+  assert.equal(result.openBasis, 4);
+  assert.equal(summarize({ ...combo, legs: [{ ...combo.legs[0], quote: undefined }, combo.legs[1]] }).cashOut, null);
+});
+
+test("a loss closes the combo with the killing leg; a win pays only remaining exposure", () => {
+  const sold = { ...combo, sales: [{ id: "1", share: .5, amount: 8, at }] };
+  const dead = summarize({ ...sold, legs: [sold.legs[0], { ...sold.legs[1], quote: quote("lost", 0) }] });
+  assert.equal(dead.status, "dead");
+  assert.equal(dead.killedBy?.id, "2");
+  assert.equal(dead.cashOut, 0);
+  assert.equal(dead.profit, -2);
+  const won = { ...sold, legs: sold.legs.map((leg) => ({ ...leg, quote: quote("won", 1) })) };
+  assert.equal(summarize(won).cashOut, 25);
+  assert.equal(summarize(won).profit, 23);
+  assert.deepEqual(ledgerTotals({ combos: [won], transfers: [
+    { id: "t1", kind: "deposit", amount: 40, at, method: "bank" },
+    { id: "t2", kind: "withdrawal", amount: 33, at, method: "bank" },
+  ] }), { staked: 10, returned: 33, realized: 23, deposited: 40, withdrawn: 33 });
+});
+
+test("Gamma only grades resolved outcomes and exposes sports score and phase", () => {
+  const ref = { venue: "global" as const, slug: "nfl-lac-ten-2025-11-02" };
+  const raw = { question: "Chargers vs. Titans", outcomes: '["Chargers", "Titans"]', outcomePrices: '["1", "0"]', endDate: at };
+  const live = normalizeMarket(ref, raw, { score: "14-10", period: "Q3", elapsed: "08:12", live: true });
+  assert.equal(live?.outcomes[1].quote.status, "live");
+  assert.equal(live?.outcomes[1].quote.phase, "Q3 · 08:12");
+  const final = normalizeMarket(ref, { ...raw, closed: true, umaResolutionStatus: "resolved" }, { score: "27-20", ended: true });
+  assert.deepEqual(final?.outcomes.map((entry) => entry.quote.status), ["won", "lost"]);
+  assert.equal(final?.outcomes[0].quote.score, "27-20");
+  assert.equal(normalizeMarket(ref, { ...raw, closed: true })?.outcomes[0].quote.status, "pending");
+  assert.equal(normalizeMarket(ref, { ...raw, closed: true, outcomePrices: '["0.5","0.5"]', umaResolutionStatus: "resolved" })?.outcomes[0].quote.status, "pending");
+});
+
+test("US authoritative settlement maps to long and short even when quotes disagree", () => {
+  const ref = { venue: "us" as const, slug: "aec-nfl-lac-ten-2025-11-02" };
+  const raw = { question: "Los Angeles vs. Tennessee", status: "MARKET_STATUS_RESOLVED",
+    marketSides: [{ description: "Chargers", long: true, price: ".7" }, { description: "Titans", long: false, price: ".3" }] };
+  assert.deepEqual(normalizeMarket(ref, raw, {}, 1)?.outcomes.map((entry) => entry.quote.status), ["won", "lost"]);
+});
+
+test("share payload identifies original leg market IDs and outcome indexes", () => {
+  const raw = { st: "h", proxyWallet: "fixture", betAmount: "5", toWin: "12.5", legs: [{ m: "650210", sd: "y" }, { m: "650226", sd: "n" }] };
+  const encoded = Buffer.from(JSON.stringify(raw)).toString("base64url");
+  assert.deepEqual(decodeGlobalShare(encoded), { cost: 5, payout: 12.5, multiplier: 2.5, legs: [{ id: "650210", index: 0 }, { id: "650226", index: 1 }] });
+  assert.throws(() => decodeGlobalShare(Buffer.from(JSON.stringify({ legs: [{ m: "not-an-id" }] })).toString("base64url")));
+});
+
+test("US share page reads the instrument from Next.js Flight props", () => {
+  const chunk = '8:{"comboSlug":"caoc-fixture","multiplier":"2.5"}\n';
+  assert.deepEqual(readUsSharePage("<script>self.__next_f.push(" + JSON.stringify([1, chunk]) + ")</script>"), { slug: "caoc-fixture", multiplier: 2.5 });
+  assert.equal(readUsSharePage("<script>{\"comboSlug\":\"caoc-unrelated\"}</script>"), undefined);
+});
+
+test("links are restricted to HTTPS Polymarket hosts", () => {
+  assert.deepEqual(marketRefs("https://www.polymarket.us/sports/nfl/aec-nfl-lac-ten-2025-11-02")[0], { venue: "us", slug: "aec-nfl-lac-ten-2025-11-02" });
+  for (const link of ["https://polymarket.com.evil.test", "http://polymarket.us", "https://polymarket.com@evil.test", "https://polymarket.com:1234"]) {
+    assert.throws(() => polymarketLink(link));
+  }
+});
