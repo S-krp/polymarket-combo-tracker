@@ -18,6 +18,8 @@ const combo: Combo = {
 };
 
 test("changing imported stake scales the default but keeps a manually entered payout", () => {
+  assert.equal(payoutForCost({ value: "" }, "1.68", 50.251256281).value, "84.42");
+  assert.equal(payoutForCost({ value: "" }, "1.68").value, "");
   assert.equal(payoutForCost({ value: "50.00" }, "12", 5).value, "60.00");
   assert.equal(payoutForCost({ value: "72.00", manual: true }, "12", 5).value, "72.00");
 });
