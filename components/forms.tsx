@@ -2,6 +2,7 @@
 
 import { Link2, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { payoutForCost, type PayoutField } from "@/lib/payout";
 import type { Combo, ImportPreview, Leg, Market, Transfer } from "@/lib/tracker";
 
 export async function request<T>(route: string, data: unknown, signal?: AbortSignal): Promise<T> {
@@ -85,7 +86,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
   const [source, setSource] = useState<string>();
   const [legs, setLegs] = useState<Leg[]>(() => [newLeg(), newLeg()]);
   const [cost, setCost] = useState("");
-  const [payout, setPayout] = useState("");
+  const [{ value: payout }, setPayout] = useState<PayoutField>({ value: "" });
   const [multiplier, setMultiplier] = useState<number>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -100,7 +101,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
       setLegs(result.legs.map((leg) => ({ ...leg, id: crypto.randomUUID() })));
       setSource(link.trim());
       setCost(result.cost?.toFixed(2) ?? "");
-      setPayout(result.payout?.toFixed(2) ?? "");
+      setPayout({ value: result.payout?.toFixed(2) ?? "" });
       setMultiplier(result.multiplier);
     } catch (err) { setError(err instanceof Error ? err.message : "Import failed."); }
     finally { setBusy(false); }
@@ -139,10 +140,11 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
       <Field label="Combo name (optional)"><input name="title" maxLength={120} placeholder="e.g. Sunday slate" /></Field>
       <div className="form-grid">
         <Field label="Cost ($)"><input type="number" min="0.01" step="0.01" inputMode="decimal" required value={cost} onChange={(e) => {
-          setCost(e.target.value);
-          if (multiplier && e.target.value) setPayout((Number(e.target.value) * multiplier).toFixed(2));
+          const value = e.target.value;
+          setCost(value);
+          setPayout((current) => payoutForCost(current, value, multiplier));
         }} /></Field>
-        <Field label="Full payout ($)"><input type="number" min="0.01" step="0.01" inputMode="decimal" required={!estimatedPayout} placeholder={estimatedPayout?.toFixed(2)} value={payout} onChange={(e) => setPayout(e.target.value)} /></Field>
+        <Field label="Full payout ($)"><input type="number" min="0.01" step="0.01" inputMode="decimal" required={!estimatedPayout} placeholder={estimatedPayout?.toFixed(2)} value={payout} onChange={(e) => setPayout({ value: e.target.value, manual: true })} /></Field>
       </div>
       {estimatedPayout && !payout && <p className="muted">Estimated from buy prices; enter the actual payout if known.</p>}
       {legs.map((leg, index) => <LegEditor key={leg.id} leg={leg} index={index}

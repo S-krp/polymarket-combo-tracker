@@ -3,6 +3,7 @@ import test from "node:test";
 import { decodeGlobalShare, importCombo, readUsSharePage } from "../lib/combo-data";
 import { marketRefs, polymarketLink } from "../lib/links";
 import { getMarket, lookupMarkets, normalizeMarket } from "../lib/market-data";
+import { payoutForCost } from "../lib/payout";
 import { ledgerTotals, recordCashOut, refreshInterval, summarize, type Combo, type LegStatus, type Quote } from "../lib/tracker";
 
 const at = "2025-11-02T18:00:00.000Z";
@@ -15,6 +16,11 @@ const combo: Combo = {
   ],
   sales: [],
 };
+
+test("changing imported stake scales the default but keeps a manually entered payout", () => {
+  assert.equal(payoutForCost({ value: "50.00" }, "12", 5).value, "60.00");
+  assert.equal(payoutForCost({ value: "72.00", manual: true }, "12", 5).value, "72.00");
+});
 
 test("a pre-settlement cash-out can reduce the already settled payout", () => {
   const won = { ...combo, legs: combo.legs.map((leg) => ({ ...leg, quote: quote("won", 1) })) };
