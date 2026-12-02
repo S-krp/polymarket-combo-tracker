@@ -162,6 +162,33 @@ test("US share page reads the instrument from Next.js Flight props", () => {
   assert.equal(readUsSharePage("<script>{\"comboSlug\":\"caoc-unrelated\"}</script>"), undefined);
 });
 
+test("US app share links import up to 30 legs and ignore referral parameters", async (t) => {
+  const token = "0Zz8AabBcCdDeEfFgG12";
+  const instrument = "crossd-fixture";
+  const shareUrl = "https://polymarket.us/combos/" + token;
+  const multiplier = 50.25;
+  const chunk = '8:' + JSON.stringify({ comboSlug: instrument, multiplier: String(multiplier) }) + '\n';
+  const legs = Array.from({ length: 30 }, (_, index) => ({
+    slug: "market-" + index, outcome: "Yes", title: "Test market " + index,
+  }));
+  let count = legs.length;
+  const details = "https://gateway.polymarket.us/v1/combos/" + instrument + "/details";
+  const fetch = t.mock.method(globalThis, "fetch", async (input: string | URL) => {
+    const url = String(input);
+    if (url === shareUrl) return new Response("<script>self.__next_f.push(" + JSON.stringify([1, chunk]) + ")</script>");
+    if (url === details) return Response.json({ legs: [...legs, legs[0]].slice(0, count) });
+    return new Response(null, { status: 404 });
+  });
+  const result = await importCombo(shareUrl + "?referrer=fixture");
+  assert.deepEqual(result.legs.map(({ market }) => market?.slug), legs.map(({ slug }) => slug));
+  assert.equal(result.multiplier, multiplier);
+  assert.equal(result.cost, undefined);
+  assert.equal(result.payout, undefined);
+  assert.deepEqual(fetch.mock.calls.slice(0, 2).map(({ arguments: [url] }) => url), [shareUrl, details]);
+  count = 31;
+  await assert.rejects(importCombo(shareUrl), /Expected 2–30 legs/);
+});
+
 test("links are restricted to HTTPS Polymarket hosts", () => {
   assert.deepEqual(marketRefs("https://www.polymarket.us/sports/nfl/aec-nfl-lac-ten-2025-11-02")[0], { venue: "us", slug: "aec-nfl-lac-ten-2025-11-02" });
   for (const link of ["https://polymarket.com.evil.test", "http://polymarket.us", "https://polymarket.com@evil.test", "https://polymarket.com:1234"]) {

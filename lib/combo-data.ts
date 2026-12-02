@@ -82,7 +82,7 @@ async function importUs(path: string[]): Promise<ImportPreview> {
   if (!share) throw new Error("This US share did not expose a publicly readable combo. Check the link or add it manually.");
   const raw = object(await publicData(gateway + "/v1/combos/" + encodeURIComponent(share.slug) + "/details"));
   const selections = array(raw.legs);
-  if (selections.length < 2 || selections.length > 20) throw new Error("No complete public combo was found for this link.");
+  if (selections.length < 2 || selections.length > 30) throw new Error("Expected 2–30 legs from the public US combo.");
   const legs: ImportedLeg[] = await Promise.all(selections.map(async (raw) => {
     const row = object(raw);
     const slug = row.slug;
