@@ -28,5 +28,5 @@ export function marketRefs(value: string): MarketRef[] {
     || !marketSlug(path.at(-1)) || path.length < 2) {
     throw new Error("Paste an individual Polymarket market or event link.");
   }
-  return [...new Set(path.slice(1).reverse().filter(marketSlug))].map((slug) => ({ venue, slug }));
+  return [...new Set(path.slice(1).filter(marketSlug).slice(-3).reverse())].map((slug) => ({ venue, slug }));
 }

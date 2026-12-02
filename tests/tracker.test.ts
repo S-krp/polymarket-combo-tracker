@@ -108,3 +108,9 @@ test("links are restricted to HTTPS Polymarket hosts", () => {
     assert.throws(() => polymarketLink(link));
   }
 });
+
+test("manual lookup only considers the three most specific slugs", () => {
+  const extraSegments = Array.from({ length: 100 }, (_, i) => "missing-" + i).join("/");
+  const refs = marketRefs("https://polymarket.com/sports/" + extraSegments + "/football/nfl/game");
+  assert.deepEqual(refs.map(({ slug }) => slug), ["game", "nfl", "football"]);
+});
