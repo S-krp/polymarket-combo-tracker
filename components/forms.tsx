@@ -186,7 +186,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
         <Field label="Full payout ($)"><input type="number" min="0.01" step="0.01" inputMode="decimal" required={!estimatedPayout} placeholder={estimatedPayout?.toFixed(2)} value={payout} onChange={(e) => setPayout({ value: e.target.value, manual: true })} /></Field>
       </div>
       {estimatedPayout && !payout && <p className="muted">Estimated from buy prices; enter the actual payout if known.</p>}
-      {imported ? <details key={source}>
+      {imported ? <details key={source} onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
         <summary className="text-button">Add buy prices (optional)</summary>
         <div className="form-stack">
           {comboName}
