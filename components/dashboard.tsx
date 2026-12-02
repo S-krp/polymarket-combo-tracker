@@ -1,11 +1,12 @@
 "use client";
 
 import { Activity, ArrowDownLeft, ArrowUpRight, ChartNoAxesColumnIncreasing, Clock3, Layers3, Plus, RefreshCw, WalletCards } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { localTrackerStorage } from "@/lib/storage";
 import {
   emptyLedger, ledgerTotals, legStatus, refreshInterval, summarize,
-  type CashOut, type Combo, type Ledger, type Leg, type LegStatus, type Market, type MarketRef,
+  type CashOut, type Combo, type ComboStatus, type Leg, type LegStatus, type Market, type MarketRef,
 } from "@/lib/tracker";
 import { AddCombo, request, SaleForm, TransferForm } from "./forms";
 
@@ -22,7 +23,7 @@ function Metric({ label, value, color }: { label: string; value: string; color?:
   return <div className="metric"><dt>{label}</dt><dd className={color}>{value}</dd></div>;
 }
 
-function Status({ status }: { status: LegStatus | "alive" | "dead" | "settled" }) {
+function Status({ status }: { status: LegStatus | ComboStatus }) {
   return <span className={"status " + status}><span></span>{status}</span>;
 }
 
@@ -90,8 +91,10 @@ function initial() {
 }
 
 function DashboardContent() {
-  const [{ ledger: first, warning }, setInitial] = useState(initial);
+  const [{ ledger: first, warning: loadWarning }] = useState(initial);
   const [ledger, setLedger] = useState(first);
+  const [saveWarning, setSaveWarning] = useState("");
+  const warning = saveWarning || loadWarning;
   const [editing, setEditing] = useState(false);
   const [addingTransfer, setAddingTransfer] = useState(false);
   const [tab, setTab] = useState<"open" | "history" | "ledger">("open");
@@ -112,7 +115,7 @@ function DashboardContent() {
   useEffect(() => {
     if (ledger === first) return;
     try { localTrackerStorage.save(ledger); }
-    catch { setInitial((current) => ({ ...current, warning: "Browser storage is unavailable or full. Changes may not survive a reload." })); }
+    catch { queueMicrotask(() => setSaveWarning("Browser storage is unavailable or full. Changes may not survive a reload.")); }
   }, [ledger, first]);
 
   useEffect(() => {
@@ -167,7 +170,7 @@ function DashboardContent() {
 
   return <>
     <header className="site-header"><div className="shell header-inner">
-      <a href="/" className="brand"><span className="brand-icon"><Layers3 size={21} /></span><span>Combo<span className="accent">Track</span></span></a>
+      <Link href="/" className="brand"><span className="brand-icon"><Layers3 size={21} /></span><span>Combo<span className="accent">Track</span></span></Link>
       <span className="public-label"><span></span> Public data only</span>
     </div></header>
     <main className="shell">

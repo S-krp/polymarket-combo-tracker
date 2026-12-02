@@ -1,5 +1,6 @@
 export type Venue = "global" | "us";
 export type LegStatus = "pending" | "live" | "won" | "lost";
+export type ComboStatus = "alive" | "dead" | "settled";
 export type MarketRef = { venue: Venue; slug: string; eventSlug?: string };
 export type Quote = {
   probability: number | null;
@@ -45,7 +46,7 @@ export function summarize(combo: Combo) {
   const won = combo.legs.filter((leg) => legStatus(leg) === "won").length;
   const killedBy = combo.legs.find((leg) => legStatus(leg) === "lost");
   const allWon = combo.legs.length > 0 && won === combo.legs.length;
-  const status = killedBy ? "dead" : allWon || remaining === 0 ? "settled" : "alive";
+  const status: ComboStatus = killedBy ? "dead" : allWon || remaining === 0 ? "settled" : "alive";
   const payout = allWon ? remaining * combo.payout : 0;
   const quotes = combo.legs.map((leg) => legStatus(leg) === "won" ? 1 : leg.quote?.probability ?? null);
   const cashOut = status !== "alive" ? payout : quotes.some((quote) => quote === null)
