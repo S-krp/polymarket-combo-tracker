@@ -2,7 +2,8 @@ import { emptyLedger, type Ledger } from "./tracker";
 
 export interface TrackerStorage {
   load(): Ledger;
-  save(ledger: Ledger): void;
+  update(change: (ledger: Ledger) => Ledger): Ledger;
+  subscribe(change: () => void): () => void;
 }
 
 const key = "polymarket-combo-tracker:v1";
@@ -14,7 +15,17 @@ export const localTrackerStorage: TrackerStorage = {
     if (!Array.isArray(value?.combos) || !Array.isArray(value?.transfers)) throw new Error("Invalid tracker data");
     return value as Ledger;
   },
-  save(ledger) {
-    window.localStorage.setItem(key, JSON.stringify(ledger));
+  update(change) {
+    const current = this.load();
+    const next = change(current);
+    if (next !== current) window.localStorage.setItem(key, JSON.stringify(next));
+    return next;
+  },
+  subscribe(change) {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) change();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   },
 };

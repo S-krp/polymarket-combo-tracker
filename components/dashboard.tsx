@@ -2,11 +2,11 @@
 
 import { Activity, ArrowDownLeft, ArrowUpRight, ChartNoAxesColumnIncreasing, Clock3, Layers3, Plus, RefreshCw, WalletCards } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { localTrackerStorage } from "@/lib/storage";
 import {
   emptyLedger, ledgerTotals, legStatus, refreshInterval, summarize,
-  type CashOut, type Combo, type ComboStatus, type Leg, type LegStatus, type Market, type MarketRef,
+  type CashOut, type Combo, type ComboStatus, type Ledger, type Leg, type LegStatus, type Market, type MarketRef,
 } from "@/lib/tracker";
 import { AddCombo, request, SaleForm, TransferForm } from "./forms";
 
@@ -112,11 +112,18 @@ function DashboardContent() {
   const refsJson = JSON.stringify([...refs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, ref]) => ref));
   const pollMs = refreshInterval(alive);
 
-  useEffect(() => {
-    if (ledger === first) return;
-    try { localTrackerStorage.save(ledger); }
-    catch { queueMicrotask(() => setSaveWarning("Browser storage is unavailable or full. Changes may not survive a reload.")); }
-  }, [ledger, first]);
+  const updateLedger = useCallback((change: (ledger: Ledger) => Ledger) => {
+    try { setLedger(localTrackerStorage.update(change)); }
+    catch {
+      setLedger(change);
+      setSaveWarning("Browser storage is unavailable or full. Changes may not survive a reload.");
+    }
+  }, []);
+
+  useEffect(() => localTrackerStorage.subscribe(() => {
+    try { setLedger(localTrackerStorage.load()); }
+    catch { setSaveWarning("Browser storage could not be loaded. Changes may not survive a reload."); }
+  }), []);
 
   useEffect(() => {
     const refs: MarketRef[] = JSON.parse(refsJson);
@@ -132,14 +139,14 @@ function DashboardContent() {
       if (controller.signal.aborted) return;
       const markets = new Map(batches.flatMap((result) => result.status === "fulfilled" ?
         result.value.markets.map((market) => [marketKey(market), market] as const) : []));
-      setLedger((current) => {
+      updateLedger((current) => {
         let changed = false;
         const combos = current.combos.map((combo) => {
           if (summarize(combo).status !== "alive") return combo;
           const legs = combo.legs.map((leg) => {
             if (!leg.market || legStatus(leg) === "won" || legStatus(leg) === "lost") return leg;
             const quote = markets.get(marketKey(leg.market))?.outcomes.find((entry) => entry.pick === leg.pick)?.quote;
-            if (!quote) return leg;
+            if (!quote || (leg.quote && quote.checkedAt <= leg.quote.checkedAt)) return leg;
             changed = true;
             return { ...leg, quote };
           });
@@ -152,10 +159,10 @@ function DashboardContent() {
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [refsJson, pollMs, refresh]);
+  }, [refsJson, pollMs, refresh, updateLedger]);
 
   function changeCombo(id: string, change: (combo: Combo) => Combo) {
-    setLedger((current) => ({ ...current, combos: current.combos.map((combo) => combo.id === id ? change(combo) : combo) }));
+    updateLedger((current) => ({ ...current, combos: current.combos.map((combo) => combo.id === id ? change(combo) : combo) }));
   }
 
   function renderCombo(combo: Combo) {
@@ -180,7 +187,7 @@ function DashboardContent() {
       </section>
       {warning && <p className="error" role="alert">{warning}</p>}
       {editing && <AddCombo close={() => setEditing(false)} save={(combo) => {
-        setLedger((current) => ({ ...current, combos: [combo, ...current.combos] }));
+        updateLedger((current) => ({ ...current, combos: [combo, ...current.combos] }));
         setEditing(false);
         setTab(summarize(combo).status === "alive" ? "open" : "history");
       }} />}
@@ -212,7 +219,7 @@ function DashboardContent() {
         <div className="section-heading card-heading"><h2>Funding ledger</h2><button type="button" className="button secondary" onClick={() => setAddingTransfer(!addingTransfer)} aria-expanded={addingTransfer}>{addingTransfer ? "Cancel" : "Log transfer"}</button></div>
         <dl className="metrics card-metrics funding-metrics"><Metric label="Deposited" value={money(totals.deposited)} /><Metric label="Withdrawn" value={money(totals.withdrawn)} /><Metric label="Net funding P&L" value={signed(totals.withdrawn - totals.deposited)} color={tone(totals.withdrawn - totals.deposited)} /></dl>
         <p className="muted funding-note">Withdrawals minus deposits. Combo returns are tracked separately, so a payout isn’t counted twice when you withdraw it.</p>
-        {addingTransfer && <TransferForm save={(entry) => { setLedger((current) => ({ ...current, transfers: [...current.transfers, entry] })); setAddingTransfer(false); }} />}
+        {addingTransfer && <TransferForm save={(entry) => { updateLedger((current) => ({ ...current, transfers: [...current.transfers, entry] })); setAddingTransfer(false); }} />}
         {ledger.transfers.length ? <ul className="entries">{[...ledger.transfers].sort((a, b) => b.at.localeCompare(a.at)).map((entry) =>
           <li key={entry.id}><span className="transfer-entry">{entry.kind === "deposit" ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}<span><strong>{entry.kind === "deposit" ? "Deposit" : "Withdrawal"}</strong><small>{entry.method} · {date.format(new Date(entry.at))}</small></span></span><strong>{money(entry.amount)}</strong></li>
         )}</ul> : <p className="muted funding-note">No transfers recorded yet.</p>}
