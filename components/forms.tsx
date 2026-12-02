@@ -84,6 +84,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
   const [mode, setMode] = useState<"link" | "manual">("link");
   const [link, setLink] = useState("");
   const [source, setSource] = useState<string>();
+  const [title, setTitle] = useState("");
   const [legs, setLegs] = useState<Leg[]>(() => [newLeg(), newLeg()]);
   const [cost, setCost] = useState("");
   const [{ value: payout }, setPayout] = useState<PayoutField>({ value: "" });
@@ -104,6 +105,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
   }
 
   function changeLink(value: string) {
+    if (value === link) return;
     pendingImport.current?.abort();
     pendingImport.current = null;
     setBusy(false);
@@ -117,7 +119,6 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
     pendingImport.current?.abort();
     const controller = new AbortController();
     pendingImport.current = controller;
-    clearPreview();
     setError("");
     setBusy(true);
     try {
@@ -140,7 +141,6 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
     const stake = Number(cost);
     const gross = payout ? Number(payout) : estimatedPayout ?? 0;
     if (!Number.isFinite(stake) || !Number.isFinite(gross) || stake <= 0 || gross < stake
@@ -150,7 +150,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
     }
     save({
       id: crypto.randomUUID(), at: new Date().toISOString(), cost: stake, payout: gross, multiplier: gross / stake,
-      title: String(form.get("title") ?? "").trim() || legs.map((leg) => leg.pick.trim()).join(" + "),
+      title: title.trim() || legs.map((leg) => leg.pick.trim()).join(" + "),
       legs: legs.map((leg) => ({ ...leg, name: leg.name.trim(), pick: leg.pick.trim() })), sales: [], source,
     });
   }
@@ -168,7 +168,7 @@ export function AddCombo({ save, close }: { save: (combo: Combo) => void; close:
     {error && <p role="alert" className="error">{error}</p>}
     {(source || mode === "manual") && <form onSubmit={submit} className="form-stack">
       {source && <p className="muted">Review the imported picks and enter your own stake and purchase prices. Shared positions may show someone else’s cost and payout.</p>}
-      <Field label="Combo name (optional)"><input name="title" maxLength={120} placeholder="e.g. Sunday slate" /></Field>
+      <Field label="Combo name (optional)"><input name="title" maxLength={120} placeholder="e.g. Sunday slate" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
       <div className="form-grid">
         <Field label="Cost ($)"><input type="number" min="0.01" step="0.01" inputMode="decimal" required value={cost} onChange={(e) => {
           const value = e.target.value;
