@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { localTrackerStorage } from "../lib/storage";
-import type { Transfer } from "../lib/tracker";
+import { createLedgerSession, localTrackerStorage } from "../lib/storage";
+import type { Combo, Ledger, Transfer } from "../lib/tracker";
 
 test("updates from a stale tab preserve an intervening transfer and storage events refresh the ledger", () => {
   const values = new Map<string, string>();
@@ -29,4 +29,28 @@ test("updates from a stale tab preserve an intervening transfer and storage even
     if (original) Object.defineProperty(globalThis, "window", original);
     else Reflect.deleteProperty(globalThis, "window");
   }
+});
+
+test("a quota failure preserves the unsaved combo through a no-op quote poll and storage events", () => {
+  const saved: Ledger = { combos: [], transfers: [] };
+  let storageChanged = () => {};
+  const session = createLedgerSession({
+    load: () => saved,
+    update(change) {
+      if (change(saved) !== saved) throw new DOMException("Storage full", "QuotaExceededError");
+      return saved;
+    },
+    subscribe(notify) {
+      storageChanged = notify;
+      return () => {};
+    },
+  });
+  session.subscribe(() => assert.fail("Storage event replaced the unsaved ledger"));
+  const combo: Combo = { id: "unsaved", title: "Unsaved", at: "2026-10-01", cost: 10, payout: 50, multiplier: 5, legs: [], sales: [] };
+  const result = session.update((ledger) => ({ ...ledger, combos: [combo] }));
+  assert.match(result.warning, /won't be saved/);
+  assert.deepEqual(session.update((ledger) => ledger), result);
+  storageChanged();
+  assert.deepEqual(session.snapshot().ledger.combos, [combo]);
+  assert.deepEqual(saved.combos, []);
 });

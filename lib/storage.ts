@@ -7,6 +7,42 @@ export interface TrackerStorage {
 }
 
 const key = "polymarket-combo-tracker:v1";
+
+export function createLedgerSession(storage: TrackerStorage) {
+  const loadError = "Browser storage could not be loaded. Changes in this tab won't be saved.";
+  const saveError = "Browser storage is unavailable or full. Changes in this tab won't be saved.";
+  let ledger = emptyLedger;
+  let warning = "";
+  function load() {
+    try { ledger = storage.load(); }
+    catch { warning = loadError; }
+  }
+  const snapshot = () => ({ ledger, warning });
+  load();
+  return {
+    snapshot,
+    update(change: (ledger: Ledger) => Ledger) {
+      if (warning) ledger = change(ledger);
+      else {
+        let next: Ledger | undefined;
+        try { ledger = storage.update((current) => next = change(current)); }
+        catch {
+          ledger = next ?? change(ledger);
+          warning = saveError;
+        }
+      }
+      return snapshot();
+    },
+    subscribe(notify: (state: ReturnType<typeof snapshot>) => void) {
+      return storage.subscribe(() => {
+        if (warning) return;
+        load();
+        notify(snapshot());
+      });
+    },
+  };
+}
+
 export const localTrackerStorage: TrackerStorage = {
   load() {
     const stored = window.localStorage.getItem(key);

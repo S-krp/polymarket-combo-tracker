@@ -3,9 +3,9 @@
 import { Activity, ArrowDownLeft, ArrowUpRight, ChartNoAxesColumnIncreasing, Clock3, Layers3, Plus, RefreshCw, WalletCards } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { localTrackerStorage } from "@/lib/storage";
+import { createLedgerSession, localTrackerStorage } from "@/lib/storage";
 import {
-  emptyLedger, ledgerTotals, legStatus, recordCashOut, refreshInterval, summarize,
+  ledgerTotals, legStatus, recordCashOut, refreshInterval, summarize,
   type CashOut, type Combo, type ComboStatus, type Ledger, type Leg, type LegStatus, type Market, type MarketRef,
 } from "@/lib/tracker";
 import { AddCombo, request, SaleForm, TransferForm } from "./forms";
@@ -85,16 +85,9 @@ function Empty({ icon, title, detail, action }: { icon: React.ReactNode; title: 
   </div>;
 }
 
-function initial() {
-  try { return { ledger: localTrackerStorage.load(), warning: "" }; }
-  catch { return { ledger: emptyLedger, warning: "Browser storage could not be loaded. Changes may not survive a reload." }; }
-}
-
 function DashboardContent() {
-  const [{ ledger: first, warning: loadWarning }] = useState(initial);
-  const [ledger, setLedger] = useState(first);
-  const [saveWarning, setSaveWarning] = useState("");
-  const warning = saveWarning || loadWarning;
+  const [session] = useState(() => createLedgerSession(localTrackerStorage));
+  const [{ ledger, warning }, setLedgerState] = useState(session.snapshot);
   const [editing, setEditing] = useState(false);
   const [addingTransfer, setAddingTransfer] = useState(false);
   const [tab, setTab] = useState<"open" | "history" | "ledger">("open");
@@ -113,17 +106,10 @@ function DashboardContent() {
   const pollMs = refreshInterval(alive);
 
   const updateLedger = useCallback((change: (ledger: Ledger) => Ledger) => {
-    try { setLedger(localTrackerStorage.update(change)); }
-    catch {
-      setLedger(change);
-      setSaveWarning("Browser storage is unavailable or full. Changes may not survive a reload.");
-    }
-  }, []);
+    setLedgerState(session.update(change));
+  }, [session]);
 
-  useEffect(() => localTrackerStorage.subscribe(() => {
-    try { setLedger(localTrackerStorage.load()); }
-    catch { setSaveWarning("Browser storage could not be loaded. Changes may not survive a reload."); }
-  }), []);
+  useEffect(() => session.subscribe(setLedgerState), [session]);
 
   useEffect(() => {
     const refs: MarketRef[] = JSON.parse(refsJson);
